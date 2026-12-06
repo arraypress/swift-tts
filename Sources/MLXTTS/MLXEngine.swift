@@ -7,6 +7,10 @@
 //  exposes them behind a common `SpeechGenerationModel` protocol loaded by
 //  `TTS.loadModel(modelRepo:)`.
 //
+//  4.1.0 added Zonos 3 Mini (Apache-2.0): 27 preset voices, cloning without
+//  a transcript, and by far the fastest of the three (6–12× real time on an
+//  M-series Mac in the 2026-12 bake-off).
+//
 //  4.0.0 moved both to their newest checkpoints: Qwen3-TTS 1.7B in its three
 //  flavours (preset voices, voice design, cloning) and Chatterbox Turbo.
 //
@@ -82,6 +86,31 @@ public final class MLXEngine: TTSEngine, @unchecked Sendable {
         MLXEngine(model: .qwen3, repoID: variant.repoID, qwen3Variant: variant)
     }
 
+    /// Zonos 3 Mini (Zyphra, Apache-2.0) — 27 preset voices, cloning from a
+    /// clip without its transcript, 44.1 kHz output.
+    public static func zonos3(repoID: String = "mlx-community/ZONOS3-Mini") -> MLXEngine {
+        MLXEngine(model: .zonos3, repoID: repoID)
+    }
+
+    /// Zonos 3's preset voices: the id it takes, and its language and character
+    /// from the checkpoint's voice manifest.
+    public static let zonos3Voices: [(id: String, language: String, note: String)] = [
+        ("jett", "en-US", "English, energetic, male"), ("savannah", "en-US", "American English, female"),
+        ("wyatt", "en-US", "American English, male"), ("imogen", "en-GB", "British English, female"),
+        ("rupert", "en-GB", "British English, male"), ("cillian", "en-IE", "Irish English, male"),
+        ("thaddeus", "en-US", "English, announcer, male"), ("morgana", "en-US", "English, witch, female"),
+        ("sakura", "en-US", "English, anime, female"), ("willow", "en-US", "English, ASMR, female"),
+        ("gaspard", "fr-FR", "French, male"), ("liesel", "de-DE", "German, female"),
+        ("wolfgang", "de-DE", "German, male"), ("ginevra", "it-IT", "Italian, female"),
+        ("lorenzo", "it-IT", "Italian, male"), ("ximena", "es-ES", "Spanish, female"),
+        ("rodrigo", "es-ES", "Spanish, male"), ("leonor", "pt-PT", "Portuguese, female"),
+        ("thiago", "pt-PT", "Portuguese, male"), ("meilin", "zh-CN", "Chinese, energetic, female"),
+        ("haoran", "zh-CN", "Chinese, energetic, male"), ("seoyeon", "ko-KR", "Korean, female"),
+        ("minjun", "ko-KR", "Korean, male"), ("ananya", "hi-IN", "Hindi, female"),
+        ("arjun", "hi-IN", "Hindi, male"), ("sravya", "te-IN", "Telugu, female"),
+        ("chaitanya", "te-IN", "Telugu, male"),
+    ]
+
     /// The CustomVoice checkpoint's speakers, as Qwen names them. Each speaks
     /// every supported language; the note is its native one.
     public static let qwen3Speakers: [(id: String, note: String)] = [
@@ -135,6 +164,11 @@ public final class MLXEngine: TTSEngine, @unchecked Sendable {
                          language: "multi", model: model)
             }
         }
+        if model == .zonos3 {
+            return Self.zonos3Voices.map {
+                TTSVoice(id: $0.id, name: $0.id.capitalized, language: $0.language, model: model)
+            }
+        }
         return [TTSVoice(id: "default", name: "Default", language: "en-US", model: model)]
     }
 
@@ -142,12 +176,28 @@ public final class MLXEngine: TTSEngine, @unchecked Sendable {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw TTSError.emptyText }
         guard let backend else { throw TTSError.notPrepared }
         let voice = try Self.voiceArgument(variant: qwen3Variant, options: options)
+        if model == .zonos3, let id = voice, options.referenceAudio == nil,
+           !Self.zonos3Voices.contains(where: { $0.id == id.lowercased() }) {
+            throw TTSError.synthesisFailed(
+                "Zonos 3 has no voice '\(id)'. One of: " + Self.zonos3Voices.map(\.id).joined(separator: ", "))
+        }
         if model == .chatterbox, options.referenceAudio == nil {
             throw TTSError.synthesisFailed("Chatterbox has no built-in voice: give it a clip to clone.")
         }
         do {
-            let refAudio = options.referenceAudio.map { MLXArray($0.samples).materialized() }
-            let language = model == .qwen3 ? Self.qwen3Language(options.language) : options.language
+            // Each model expects its clip at its own rate (Zonos 3: 44.1 kHz).
+            let refAudio = try options.referenceAudio.map { clip -> MaterializedArray in
+                let rate = Double(backend.sampleRate)
+                guard let audio = clip.sampleRate == rate ? clip : clip.resampled(to: rate) else {
+                    throw TTSError.synthesisFailed("Could not resample the reference clip to \(Int(rate)) Hz.")
+                }
+                return MLXArray(audio.samples).materialized()
+            }
+            let language = switch model {
+            case .qwen3: Self.qwen3Language(options.language)
+            case .zonos3: Self.primaryLanguage(options.language)
+            default: options.language
+            }
             let audio = try await StandardOutput.silenced {
                 try await backend.generate(
                     text: text,
@@ -195,6 +245,11 @@ public final class MLXEngine: TTSEngine, @unchecked Sendable {
         case nil:
             return options.voice?.id
         }
+    }
+
+    /// "en-GB" → "en": Zonos 3 takes the bare code for its number reading.
+    static func primaryLanguage(_ tag: String) -> String {
+        tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map { $0.lowercased() } ?? "en"
     }
 
     /// Qwen3 names languages in English ("English", "Japanese"); anything it

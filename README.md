@@ -17,6 +17,7 @@ All but the two opt-in ones are commercial-safe (Apple's system voices, or Apach
 | **PocketTTS** | CC BY 4.0 weights (credit Kyutai; code MIT) — voices `cosette`, `jean` CC BY-NC | CoreML | ✅ | ✅ | ✅ **verified** (live audio) | small + cloning on mobile |
 | **Chatterbox Turbo** | MIT | MLX / GPU | ❌ Mac | ✅ | ✅ **verified** (live audio, transcribed back) | English, expressive; clones only (no voice of its own) |
 | **Qwen3-TTS 1.7B** | Apache-2.0 | MLX / GPU | ❌ Mac | ✅ | ✅ **verified** (live audio, transcribed back) | 10 languages; 9 preset voices + style, voice design, cloning |
+| **Zonos 3 Mini** | Apache-2.0 | MLX / GPU | ❌ Mac | ✅ | ✅ **verified** (live audio, transcribed back) | Fastest (6–12× real time); 27 preset voices in 11 languages; cloning without a transcript; 44.1 kHz |
 | **Supertonic 3** | ⚠️ OpenRAIL-M | ONNX Runtime | ✅ | — | ⛔ **removed in 4.0.0** (see below) | 31 languages on mobile, 11x real time |
 | **Drama 3** (opt-in) | ⛔ Fish Audio Community License | MLX / GPU, 36 GB Mac | ❌ | ✅ | ✅ **verified** (parity + live audio) | expressive scenes: inline cues, speaker turns |
 | **OmniVoice** (opt-in) | ⛔ CC BY-NC + Boson Higgs Audio 2 Community License | MLX / GPU, 16 GB Mac | ❌ | ✅ | ✅ **verified** (probe parity + live audio) | 600+ languages, designed voices, audiobooks |
@@ -28,7 +29,7 @@ All but the two opt-in ones are commercial-safe (Apple's system voices, or Apach
 - **`SpeechSynthesizer`** (this package) — the core: the `TTSEngine` protocol, the shared `SpokenAudio` output type (WAV + `AVAudioPCMBuffer`), `TTSModel` metadata, `TTSVoice`, `SynthesisOptions`, `TTSError`. **Zero external dependencies.**
 - **Engine backends** — one adapter per model, each wrapping a real SDK:
   - Kokoro + PocketTTS → **[FluidAudio](https://github.com/FluidInference/FluidAudio)** (CoreML/ANE)
-  - Chatterbox Turbo + Qwen3-TTS → **[mlx-audio-swift](https://github.com/Blaizzy/mlx-audio-swift)** 0.2.1 (MLX/GPU)
+  - Chatterbox Turbo + Qwen3-TTS + Zonos 3 Mini → **[mlx-audio-swift](https://github.com/Blaizzy/mlx-audio-swift)** 0.2.1 (MLX/GPU)
 
 Program against `TTSEngine` and the models are interchangeable.
 
@@ -90,6 +91,9 @@ let line = try await presets.synthesize("Welcome back.", options: options)
 
 let designed = MLXEngine.qwen3(.voiceDesign)      // options.instruction describes a new voice
 let cloned = MLXEngine.qwen3(.base)               // options.referenceAudio (+ referenceTranscript)
+
+// Zonos 3 Mini (Apache-2.0, 1.4 GB): 27 preset voices, or clone a clip with no transcript.
+let zonos = MLXEngine.zonos3()                    // mlx-community/ZONOS3-Mini; voice ids in MLXEngine.zonos3Voices ("jett" default)
 
 // Chatterbox Turbo (MIT, English): clones only — it has no voice of its own.
 let turbo = MLXEngine.chatterbox()                // mlx-community/chatterbox-turbo-fp16, 3 GB
@@ -254,6 +258,7 @@ The Python MLX probe (bfloat16, uncontended) reached 2.95× at 32 steps and 5.55
 - ✅ **AppleEngine — real, in the core, tested live.** `AVSpeechSynthesizer`; no download, every device. **3.0.1 fixed dropped speech:** the buffer callback hands back an empty buffer at the end of *every* stretch it synthesises, not just the last, and the engine stopped at the first — a 144-word paragraph came back as 12.4 s of its 40.1 s. It now ends on the delegate's `didFinish`. Tested against `say` (same voice: 40.1 s and 40.1 s) and transcribed back at 0.7 % word error (was 67 %).
 - ✅ **KokoroTTS — verified end-to-end, and now reads correctly (3.1.0).** FluidAudio runs Kokoro's seven CoreML stages, but put every word through a small *neural* G2P instead of Kokoro's reference front end, [Misaki](https://github.com/hexgrad/misaki): it read "is" as "ice" and "this" as "thighs" every time and dropped all punctuation. `KokoroEngine` now reads through `MisakiG2P`, a port of Misaki 0.9.4's English lexicon lookup, stress rules, context words ("the" before a vowel, "to", "a") and -s/-ed/-ing endings, over the `us_gold`/`us_silver` (or `gb_…` for `b…` voices) lexicons FluidAudio already downloads; the neural model is kept for words the lexicon lacks, mostly names. On a voice bake-off's texts, transcribed back: word error 26.8 % → 9.3 % overall, prose 13–26 % → 0–2.4 %, the 144-word paragraph 9.7 % → 0.7 %; number items 1 → 9 of 11 with `SpokenText`. Its output matches Python Misaki's exactly on the bake-off narration (a unit test, when the lexicon is on disk), and Python Misaki's phonemes through the same model scored 0.9 %. Part-of-speech is guessed from the word before (Misaki uses spaCy), which only matters for the few words the lexicon spells by tag ("live", "read"). **Long text (3.0.1):** the model takes at most 510 phonemes a pass; the engine cuts text over 300 characters at sentence ends, then clause marks, then spaces, speaks each piece with a 0.25 s gap, and halves any piece that still overflows. `isDownloaded` answers from the files (FluidAudio's own lists), so a caller can run an installed Kokoro with the network off; `isReady` is only true after loading.
 - ✅ **PocketTTS — verified, sounds correct.** FluidAudio 0.15.2; the recommended CoreML/mobile engine (CC BY 4.0 weights, cloning). Runs the same pipeline as Kokoro and sounds right. All 21 English presets are listed (3.0.1; it used to offer one), each with its licence.
+- ✅ **Zonos 3 Mini — verified (4.1.0).** Won the December 2026 bake-off against Qwen3, Chatterbox Turbo and VoxCPM2: the fastest by far (6–12× real time once loaded) and the only one to read every test line, numbers and money included, without a slip. A preset voice and a clone both transcribed back word for word. Reference clips are now resampled to each model's own rate (Zonos wants 44.1 kHz).
 - ✅ **MLXTTS (Qwen3-TTS 1.7B + Chatterbox Turbo) — verified end-to-end (4.0.0)** on mlx-audio-swift 0.2.1. Every path spoke a test line that Apple's recogniser transcribed back word for word: Qwen3 preset voice with a style (4.2 s of audio in 5.0 s once loaded), a designed voice (6.4 s in 7.8 s), a clone from a clip and its transcript, and Chatterbox Turbo cloning. It runs in a plain SwiftPM CLI: MLX's Metal library now ships as the `mlx-swift_Cmlx` resource bundle beside the binary.
 
 ## Supertonic was removed in 4.0.0
