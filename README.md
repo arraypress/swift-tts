@@ -15,9 +15,9 @@ All but the two opt-in ones are commercial-safe (Apple's system voices, or Apach
 | **Apple (system)** | Apple (free to use) | System | ✅ | — | ✅ built-in | zero-config default & fallback, every device |
 | **Kokoro-82M** | Apache-2.0 | CoreML / ANE | ✅ | — | ✅ **verified** (live audio, 0.7–1.3 % word error on prose) | best-sounding small model; 28 English voices |
 | **PocketTTS** | CC BY 4.0 weights (credit Kyutai; code MIT) — voices `cosette`, `jean` CC BY-NC | CoreML | ✅ | ✅ | ✅ **verified** (live audio) | small + cloning on mobile |
-| **Chatterbox** | MIT | MLX / GPU | ❌ Mac | ✅ | ✅ compiled | best-sounding, emotion + 10s cloning |
-| **Qwen3-TTS** | Apache-2.0 | MLX / GPU | ❌ Mac | ✅ | ✅ compiled | multilingual, long-form |
-| **Supertonic 3** | ⚠️ OpenRAIL-M | ONNX Runtime | ✅ | — | ✅ **verified** (live audio) | 31 languages on mobile, 11x real time |
+| **Chatterbox Turbo** | MIT | MLX / GPU | ❌ Mac | ✅ | ✅ **verified** (live audio, transcribed back) | English, expressive; clones only (no voice of its own) |
+| **Qwen3-TTS 1.7B** | Apache-2.0 | MLX / GPU | ❌ Mac | ✅ | ✅ **verified** (live audio, transcribed back) | 10 languages; 9 preset voices + style, voice design, cloning |
+| **Supertonic 3** | ⚠️ OpenRAIL-M | ONNX Runtime | ✅ | — | ⛔ **removed in 4.0.0** (see below) | 31 languages on mobile, 11x real time |
 | **Drama 3** (opt-in) | ⛔ Fish Audio Community License | MLX / GPU, 36 GB Mac | ❌ | ✅ | ✅ **verified** (parity + live audio) | expressive scenes: inline cues, speaker turns |
 | **OmniVoice** (opt-in) | ⛔ CC BY-NC + Boson Higgs Audio 2 Community License | MLX / GPU, 16 GB Mac | ❌ | ✅ | ✅ **verified** (probe parity + live audio) | 600+ languages, designed voices, audiobooks |
 
@@ -28,8 +28,7 @@ All but the two opt-in ones are commercial-safe (Apple's system voices, or Apach
 - **`SpeechSynthesizer`** (this package) — the core: the `TTSEngine` protocol, the shared `SpokenAudio` output type (WAV + `AVAudioPCMBuffer`), `TTSModel` metadata, `TTSVoice`, `SynthesisOptions`, `TTSError`. **Zero external dependencies.**
 - **Engine backends** — one adapter per model, each wrapping a real SDK:
   - Kokoro + PocketTTS → **[FluidAudio](https://github.com/FluidInference/FluidAudio)** (CoreML/ANE)
-  - Chatterbox + Qwen3 → **[mlx-audio-swift](https://github.com/Blaizzy/mlx-audio-swift)** (MLX/GPU)
-  - Supertonic → **[ONNX Runtime](https://github.com/microsoft/onnxruntime-swift-package-manager)** (CPU)
+  - Chatterbox Turbo + Qwen3-TTS → **[mlx-audio-swift](https://github.com/Blaizzy/mlx-audio-swift)** 0.2.1 (MLX/GPU)
 
 Program against `TTSEngine` and the models are interchangeable.
 
@@ -77,27 +76,27 @@ SpokenText.normalize("3/10/2026", language: "en-GB")   // "the third of October,
 NumberWords.year(1905)                                  // "nineteen oh five"
 ```
 
-**Supertonic** (ONNX, 31 languages, mobile-class) — `import SupertonicTTS`:
-```swift
-import SupertonicTTS
-
-let engine = SupertonicEngine()             // downloads ~382 MB on first prepare(), from arraypress/tts-supertonic-3
-print(engine.pendingDownloadBytes)          // 0 once cached — ask before spending it
-try await engine.prepare { print($0) }
-let voices = try await engine.availableVoices()   // F1–F5, M1–M5
-var options = SynthesisOptions()
-options.voice = voices.first { $0.id == "M3" }
-let audio = try await engine.synthesize("Hello from Supertonic.", options: options)
-```
-
-**Chatterbox / Qwen3** (MLX, Mac-class) — `import MLXTTS`:
+**Qwen3-TTS 1.7B / Chatterbox Turbo** (MLX, Mac-class) — `import MLXTTS`:
 ```swift
 import MLXTTS
 
-let engine = MLXEngine.chatterbox()   // or .qwen3()
-try await engine.prepare()            // downloads MLX weights (GB) on first run
-let audio = try await engine.synthesize("The best-sounding open model.")
+// Qwen3: three checkpoints (3.1 GB each, mlx-community 8-bit), one per way of choosing the voice.
+let presets = MLXEngine.qwen3()                   // .customVoice — Ryan, Aiden, Vivian… (MLXEngine.qwen3Speakers)
+try await presets.prepare()                       // downloads on first run; `isDownloaded` checks the disk
+var options = SynthesisOptions()
+options.voice = try await presets.availableVoices().first { $0.id == "Ryan" }
+options.instruction = "warm and relaxed"          // how the preset voice says it
+let line = try await presets.synthesize("Welcome back.", options: options)
+
+let designed = MLXEngine.qwen3(.voiceDesign)      // options.instruction describes a new voice
+let cloned = MLXEngine.qwen3(.base)               // options.referenceAudio (+ referenceTranscript)
+
+// Chatterbox Turbo (MIT, English): clones only — it has no voice of its own.
+let turbo = MLXEngine.chatterbox()                // mlx-community/chatterbox-turbo-fp16, 3 GB
 ```
+Languages go in as BCP-47 tags (`en-GB`, `ja`) and reach Qwen3 as the names it wants;
+anything outside its ten is left to its own detection. mlx-audio's download and load chatter on
+stdout is silenced, so a CLI's JSON or piped WAV stays clean.
 
 ## Drama 3 — opt-in, restricted licence, 36 GB Macs (32 GB lite)
 
@@ -255,37 +254,19 @@ The Python MLX probe (bfloat16, uncontended) reached 2.95× at 32 steps and 5.55
 - ✅ **AppleEngine — real, in the core, tested live.** `AVSpeechSynthesizer`; no download, every device. **3.0.1 fixed dropped speech:** the buffer callback hands back an empty buffer at the end of *every* stretch it synthesises, not just the last, and the engine stopped at the first — a 144-word paragraph came back as 12.4 s of its 40.1 s. It now ends on the delegate's `didFinish`. Tested against `say` (same voice: 40.1 s and 40.1 s) and transcribed back at 0.7 % word error (was 67 %).
 - ✅ **KokoroTTS — verified end-to-end, and now reads correctly (3.1.0).** FluidAudio runs Kokoro's seven CoreML stages, but put every word through a small *neural* G2P instead of Kokoro's reference front end, [Misaki](https://github.com/hexgrad/misaki): it read "is" as "ice" and "this" as "thighs" every time and dropped all punctuation. `KokoroEngine` now reads through `MisakiG2P`, a port of Misaki 0.9.4's English lexicon lookup, stress rules, context words ("the" before a vowel, "to", "a") and -s/-ed/-ing endings, over the `us_gold`/`us_silver` (or `gb_…` for `b…` voices) lexicons FluidAudio already downloads; the neural model is kept for words the lexicon lacks, mostly names. On a voice bake-off's texts, transcribed back: word error 26.8 % → 9.3 % overall, prose 13–26 % → 0–2.4 %, the 144-word paragraph 9.7 % → 0.7 %; number items 1 → 9 of 11 with `SpokenText`. Its output matches Python Misaki's exactly on the bake-off narration (a unit test, when the lexicon is on disk), and Python Misaki's phonemes through the same model scored 0.9 %. Part-of-speech is guessed from the word before (Misaki uses spaCy), which only matters for the few words the lexicon spells by tag ("live", "read"). **Long text (3.0.1):** the model takes at most 510 phonemes a pass; the engine cuts text over 300 characters at sentence ends, then clause marks, then spaces, speaks each piece with a 0.25 s gap, and halves any piece that still overflows. `isDownloaded` answers from the files (FluidAudio's own lists), so a caller can run an installed Kokoro with the network off; `isReady` is only true after loading.
 - ✅ **PocketTTS — verified, sounds correct.** FluidAudio 0.15.2; the recommended CoreML/mobile engine (CC BY 4.0 weights, cloning). Runs the same pipeline as Kokoro and sounds right. All 21 English presets are listed (3.0.1; it used to offer one), each with its licence.
-- ✅ **SupertonicTTS — verified end-to-end.** Cold install (382 MB) → 44.1 kHz audio, and the
-  output was transcribed back with Apple's speech recogniser to confirm it is intelligible
-  speech rather than plausible noise. 10 voices, verified to produce genuinely different audio.
-  French, Spanish and Korean all synthesise (Korean exercises the NFKD path the tokenizer needs).
-  **~11x real time** on an M3 Max; second run prepares in 0.30 s from cache.
-- ✅ **MLXTTS (Chatterbox + Qwen3) — compiled + model download verified** against **mlx-audio-swift** (MLX/GPU). One `MLXEngine` with `.chatterbox()` / `.qwen3()` over their shared `SpeechGenerationModel`. A live run downloaded Chatterbox (416 MB) and loaded it; **GPU inference needs an Xcode app build** (MLX-Swift's Metal library doesn't bundle in a bare `swift run` CLI — a known MLX-Swift limitation, works in-app).
+- ✅ **MLXTTS (Qwen3-TTS 1.7B + Chatterbox Turbo) — verified end-to-end (4.0.0)** on mlx-audio-swift 0.2.1. Every path spoke a test line that Apple's recogniser transcribed back word for word: Qwen3 preset voice with a style (4.2 s of audio in 5.0 s once loaded), a designed voice (6.4 s in 7.8 s), a clone from a clip and its transcript, and Chatterbox Turbo cloning. It runs in a plain SwiftPM CLI: MLX's Metal library now ships as the `mlx-swift_Cmlx` resource bundle beside the binary.
 
-**Where the weights come from (1.3.0).** An unmodified mirror,
-[arraypress/tts-supertonic-3](https://huggingface.co/arraypress/tts-supertonic-3), of
-Supertone/supertonic-3 at commit `3cadd1ee`, every file checked against Supertone's published
-hashes and pinned by commit. It used to follow Supertone's own `main`, which could change under the
-tools. OpenRAIL-M: the licence's use restrictions (Attachment A) apply to anyone using the voice.
+## Supertonic was removed in 4.0.0
 
-## Two things worth knowing about Supertonic
-
-**Its licence is not like the others.** The weights are **OpenRAIL-M**, not Apache/MIT — commercial
-use is permitted but carries use-based restrictions the other models do not impose. `TTSModel`
-exposes this as `hasLicenseRestrictions`, so an app can show the difference rather than flattening
-every model into "commercial use: yes". (The reference *code* is MIT; the *model* is not.)
-
-**It runs on the CPU provider deliberately.** ONNX Runtime's CoreML execution provider supports
-only part of these graphs — it split the vector estimator into ~134 partitions covering 702 of
-1032 nodes — so the run spends its time crossing between CoreML and CPU rather than computing:
-
-| provider | steps | session load | synthesis | speed |
-|---|---|---|---|---|
-| CPU | 4 | 0.28 s | 0.56 s | **11.4x** |
-| CoreML | 4 | 6.53 s | 1.08 s | 5.9x |
-
-Denoising steps default to **4**, also measured: 2 steps hits 20x real time but drops words, and
-8 or 16 cost 2–4x more for no gain in intelligibility.
+Its engine ran on ONNX Runtime, and Microsoft's Swift package for it
+(`microsoft/onnxruntime-swift-package-manager`) disappeared from GitHub in December 2026. Swift
+Package Manager fetches every dependency a package declares, used or not, so that one missing
+repo broke a clean build of everything that depends on this package. No shipped tool used
+Supertonic, so it went. `TTSModel.supertonic` stays as metadata (its licence and size), the
+weights stay mirrored at
+[arraypress/tts-supertonic-3](https://huggingface.co/arraypress/tts-supertonic-3), and the
+engine is in this repo's history at tag 3.2.1 (`Sources/SupertonicTTS`), measured at ~11x real
+time on the CPU provider, should ONNX Runtime reappear or a Core AI export replace it.
 
 ## How model downloading works
 

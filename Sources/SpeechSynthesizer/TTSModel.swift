@@ -30,7 +30,7 @@ public enum TTSModel: String, CaseIterable, Sendable {
     /// Chatterbox — top-tier quality + emotion + cloning; Mac-class. (MIT)
     case chatterbox
 
-    /// Qwen3-TTS — multilingual, long-form, cloning; Mac-class. (Apache-2.0)
+    /// Qwen3-TTS 1.7B — ten languages, preset voices, voice design, cloning; Mac-class. (Apache-2.0)
     case qwen3
 
     /// Supertonic 3 — 31 languages in ~99M params, mobile-class. (OpenRAIL-M)
@@ -178,8 +178,8 @@ public enum TTSModel: String, CaseIterable, Sendable {
         case .apple: 0
         case .kokoro: 224
         case .pocket: 984
-        case .chatterbox: 1_000
-        case .qwen3: 1_500
+        case .chatterbox: 3_000
+        case .qwen3: 3_100
         case .supertonic: 400
         case .drama: 23_800
         case .omnivoice: 3_270

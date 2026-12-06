@@ -190,7 +190,7 @@ public actor OmniVoiceEngine: TTSEngine {
             let generated: [Float]
             do {
                 let audio = try await backend.generate(
-                    text: piece, voice: plan.voiceDesign, refAudio: anchor.map { MLXArray($0.samples) },
+                    text: piece, voice: plan.voiceDesign, refAudio: anchor.map { MLXArray($0.samples).materialized() },
                     refText: anchor?.transcript, language: plan.language, ovParameters: parameters)
                 generated = audio.asArray(Float.self)
             } catch is CancellationError {

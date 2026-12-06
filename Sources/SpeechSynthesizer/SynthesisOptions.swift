@@ -30,6 +30,12 @@ public struct SynthesisOptions: Sendable {
     /// a clip *and* its transcript. Ignored by the other models.
     public var referenceTranscript: String?
 
+    /// A spoken instruction for models that take one (Qwen3-TTS): how to
+    /// deliver the line with a preset voice ("calm and warm"), or — for the
+    /// VoiceDesign checkpoint — a description of the voice to invent ("a deep
+    /// male voice with a slight British accent"). Ignored by the other models.
+    public var instruction: String?
+
     /// Create synthesis options.
     ///
     /// - Parameters:
@@ -45,7 +51,8 @@ public struct SynthesisOptions: Sendable {
         rate: Double = 1.0,
         sampleRate: Double = 24_000,
         referenceAudio: SpokenAudio? = nil,
-        referenceTranscript: String? = nil
+        referenceTranscript: String? = nil,
+        instruction: String? = nil
     ) {
         self.voice = voice
         self.language = language
@@ -53,5 +60,6 @@ public struct SynthesisOptions: Sendable {
         self.sampleRate = sampleRate
         self.referenceAudio = referenceAudio
         self.referenceTranscript = referenceTranscript
+        self.instruction = instruction
     }
 }

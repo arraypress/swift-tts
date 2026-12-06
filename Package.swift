@@ -16,10 +16,8 @@ let package = Package(
         // PocketTTS (weights CC BY 4.0, credit Kyutai; code MIT) — CoreML, mobile,
         // voice cloning. FluidAudio-backed. Voices cosette and jean are CC BY-NC.
         .library(name: "PocketTTS", targets: ["PocketTTS"]),
-        // Chatterbox (MIT) + Qwen3-TTS (Apache) — MLX/GPU, Mac-class. mlx-audio-swift.
+        // Chatterbox Turbo (MIT) + Qwen3-TTS 1.7B (Apache) — MLX/GPU, Mac-class. mlx-audio-swift.
         .library(name: "MLXTTS", targets: ["MLXTTS"]),
-        // Supertonic 3 (OpenRAIL-M) — ONNX Runtime, 31 languages, mobile-class.
-        .library(name: "SupertonicTTS", targets: ["SupertonicTTS"]),
         // Fish Audio Drama 3 (Fish Audio Community License, NOT commercial-safe) —
         // MLX/GPU, expressive inline cues, 36 GB Macs. Opt-in: the engine refuses
         // to start until its licence version is named.
@@ -37,15 +35,14 @@ let package = Package(
         // stable-versioned package depend on an unstable one, so a branch
         // requirement here makes this package impossible to release —
         // consumers cannot depend on it by version at all.
-        .package(url: "https://github.com/Blaizzy/mlx-audio-swift.git", from: "0.1.5"),
+        .package(url: "https://github.com/Blaizzy/mlx-audio-swift.git", from: "0.2.1"),
         // 0.32: Drama 3 matches the mlx 0.32 reference layer for layer; 0.31.6 drifted from layer 0.
         .package(url: "https://github.com/ml-explore/mlx-swift.git", .upToNextMajor(from: "0.32.3")),
-        .package(url: "https://github.com/microsoft/onnxruntime-swift-package-manager.git", from: "1.16.0"),
         // Drama 3 reuses the gated-delta kernel and switch (expert) layers.
         .package(url: "https://github.com/ml-explore/mlx-swift-lm.git", .upToNextMajor(from: "3.32.3")),
         .package(url: "https://github.com/huggingface/swift-transformers.git", .upToNextMajor(from: "1.1.6")),
         // OmniVoice loads through mlx-audio-swift's Hugging Face cache layout.
-        .package(url: "https://github.com/huggingface/swift-huggingface.git", .upToNextMajor(from: "0.9.0")),
+        .package(url: "https://github.com/huggingface/swift-huggingface.git", .upToNextMajor(from: "1.0.1")),
         // The OmniVoice port prints to stdout while it loads, where speak writes WAV bytes.
         .package(url: "https://github.com/arraypress/swift-stdout-silencer.git", from: "0.1.0"),
     ],
@@ -74,13 +71,8 @@ let package = Package(
                 "SpeechSynthesizer",
                 .product(name: "MLXAudioTTS", package: "mlx-audio-swift"),
                 .product(name: "MLX", package: "mlx-swift"),
-            ]
-        ),
-        .target(
-            name: "SupertonicTTS",
-            dependencies: [
-                "SpeechSynthesizer",
-                .product(name: "onnxruntime", package: "onnxruntime-swift-package-manager"),
+                .product(name: "HuggingFace", package: "swift-huggingface"),
+                .product(name: "StdoutSilencer", package: "swift-stdout-silencer"),
             ]
         ),
         .target(
