@@ -267,9 +267,8 @@ Its engine ran on ONNX Runtime, and Microsoft's Swift package for it
 (`microsoft/onnxruntime-swift-package-manager`) disappeared from GitHub in December 2026. Swift
 Package Manager fetches every dependency a package declares, used or not, so that one missing
 repo broke a clean build of everything that depends on this package. No shipped tool used
-Supertonic, so it went. `TTSModel.supertonic` stays as metadata (its licence and size), the
-weights stay mirrored at
-[arraypress/tts-supertonic-3](https://huggingface.co/arraypress/tts-supertonic-3), and the
+Supertonic, so it went. `TTSModel.supertonic` stays as metadata (its licence and size); the
+weights mirror on Hugging Face was deleted in December 2026, unused; and the
 engine is in this repo's history at tag 3.2.1 (`Sources/SupertonicTTS`), measured at ~11x real
 time on the CPU provider, should ONNX Runtime reappear or a Core AI export replace it.
 
