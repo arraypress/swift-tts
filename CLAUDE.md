@@ -182,6 +182,19 @@ models from a plain SwiftPM binary and always did. Test through the CLI.
   to "words [question-xx]?" by `OmniTags.placeQuestionTags`. Unknown brackets are read aloud → removed.
 - Gate like Drama: `OmniVoiceEngine(modelDirectory:licence:)` needs `OmniVoiceLicence.version`; 16 GB floor.
 
+## CaramelTTS (Caramel-2, Cloudy) — 4.2.0, 2026-12-19
+
+- Native port of naklecha/caramel-2's `caramel.py` (Apache-2.0; LICENSES/CARAMEL-2-*). The library only
+  LOADS a folder (`CaramelEngine.files`); speak fetches it (pinned revision, CLIKit).
+- Parity probes: `CaramelParityTests` (CARAMEL_MODEL + CARAMEL_FIXTURES from a reference dump), live lines
+  (CARAMEL_OUT), `CaramelLongTextProbe` (CARAMEL_LONG_OUT). The 0.3–0.9 % flow gap is mlx 0.32.4 vs 0.32.5 —
+  proven with Python on both; do not chase it. `mx.compile` changed nothing numerically (kept for speed).
+- Voices are stored KV prefixes (voices.safetensors), so no cloning. Tones are fixed bracketed prompts.
+- Mastering skips the reference's ffmpeg Opus round trip on purpose (the user: no ffmpeg); LUFS via
+  swift-audio-mastering's meter (1.0 % off pyloudnorm, a gain difference).
+- Speed has no model control: `SpokenAudio.timeStretched(rate:)` (core) stretches afterwards.
+- `TextPieces` (core) is the sentence cutter Kokoro and Caramel share.
+
 ## Gotchas
 - **Both FluidAudio and mlx-audio-swift export their own `TTSError`.** Engines must `typealias TTSError = SpeechSynthesizer.TTSError` or the ambiguity breaks the build.
 - `MLXEngine` is a `final class @unchecked Sendable`, not an actor — `SpeechGenerationModel` is a non-Sendable existential, so an actor isn't possible.

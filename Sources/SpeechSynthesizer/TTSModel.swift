@@ -37,6 +37,11 @@ public enum TTSModel: String, CaseIterable, Sendable {
     /// without a transcript, 44.1 kHz; the fastest Mac-class model. (Apache-2.0)
     case zonos3
 
+    /// Caramel-2 (Cloudy) — two English voices that hesitate, laugh and
+    /// breathe, six tones, pause markers, 48 kHz; Mac-class. (Apache-2.0;
+    /// distilled from OpenBMB's VoxCPM2. Its NOTICE asks for credit to Cloudy.)
+    case caramel
+
     /// Supertonic 3 — 31 languages in ~99M params, mobile-class. (OpenRAIL-M)
     ///
     /// The multilingual gap-filler: Kokoro covers 9 languages without cloning, and the
@@ -73,6 +78,7 @@ public enum TTSModel: String, CaseIterable, Sendable {
         case .chatterbox: "Chatterbox"
         case .qwen3: "Qwen3-TTS"
         case .zonos3: "Zonos 3 Mini"
+        case .caramel: "Caramel-2"
         case .supertonic: "Supertonic 3"
         case .drama: "Drama 3"
         case .omnivoice: "OmniVoice"
@@ -88,7 +94,7 @@ public enum TTSModel: String, CaseIterable, Sendable {
     public var license: String {
         switch self {
         case .apple: "Apple system (free to use)"
-        case .kokoro, .qwen3, .zonos3: "Apache-2.0"
+        case .kokoro, .qwen3, .zonos3, .caramel: "Apache-2.0"
         case .pocket: "CC-BY-4.0"
         case .chatterbox: "MIT"
         case .supertonic: "OpenRAIL-M"
@@ -102,7 +108,7 @@ public enum TTSModel: String, CaseIterable, Sendable {
         switch self {
         case .apple: .system
         case .kokoro, .pocket: .coreML
-        case .chatterbox, .qwen3, .zonos3, .drama, .omnivoice: .mlx
+        case .chatterbox, .qwen3, .zonos3, .caramel, .drama, .omnivoice: .mlx
         case .supertonic: .onnx
         }
     }
@@ -111,7 +117,7 @@ public enum TTSModel: String, CaseIterable, Sendable {
     public var runsOnMobile: Bool {
         switch self {
         case .apple, .kokoro, .pocket, .supertonic: true
-        case .chatterbox, .qwen3, .zonos3, .drama, .omnivoice: false
+        case .chatterbox, .qwen3, .zonos3, .caramel, .drama, .omnivoice: false
         }
     }
 
@@ -119,7 +125,7 @@ public enum TTSModel: String, CaseIterable, Sendable {
     public var supportsVoiceCloning: Bool {
         switch self {
         case .pocket, .chatterbox, .qwen3, .zonos3, .drama, .omnivoice: true
-        case .apple, .kokoro, .supertonic: false
+        case .apple, .kokoro, .caramel, .supertonic: false
         }
     }
 
@@ -134,7 +140,7 @@ public enum TTSModel: String, CaseIterable, Sendable {
     /// unrestricted grant that Apache-2.0 and MIT give.
     public var isCommercialUseAllowed: Bool {
         switch self {
-        case .apple, .kokoro, .pocket, .chatterbox, .qwen3, .zonos3: true
+        case .apple, .kokoro, .pocket, .chatterbox, .qwen3, .zonos3, .caramel: true
         case .supertonic: true
         // Commercial use only below US$500k annual revenue, never as a hosted
         // service — not the grant this flag promises.
@@ -151,6 +157,7 @@ public enum TTSModel: String, CaseIterable, Sendable {
     public var attribution: String? {
         switch self {
         case .pocket: "PocketTTS by Kyutai (kyutai/pocket-tts), CC BY 4.0"
+        case .caramel: "Caramel-2 by Cloudy (https://cloudy.so), Apache-2.0"
         default: nil
         }
     }
@@ -161,7 +168,7 @@ public enum TTSModel: String, CaseIterable, Sendable {
     /// model into a single "commercial use: yes".
     public var hasLicenseRestrictions: Bool {
         switch self {
-        case .apple, .kokoro, .pocket, .chatterbox, .qwen3, .zonos3: false
+        case .apple, .kokoro, .pocket, .chatterbox, .qwen3, .zonos3, .caramel: false
         case .supertonic, .drama, .omnivoice: true
         }
     }
@@ -186,6 +193,7 @@ public enum TTSModel: String, CaseIterable, Sendable {
         case .chatterbox: 3_000
         case .qwen3: 3_100
         case .zonos3: 1_410
+        case .caramel: 2_400
         case .supertonic: 400
         case .drama: 23_800
         case .omnivoice: 3_270

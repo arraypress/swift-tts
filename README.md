@@ -18,6 +18,7 @@ All but the two opt-in ones are commercial-safe (Apple's system voices, or Apach
 | **Chatterbox Turbo** | MIT | MLX / GPU | ❌ Mac | ✅ | ✅ **verified** (live audio, transcribed back) | English, expressive; clones only (no voice of its own) |
 | **Qwen3-TTS 1.7B** | Apache-2.0 | MLX / GPU | ❌ Mac | ✅ | ✅ **verified** (live audio, transcribed back) | 10 languages; 9 preset voices + style, voice design, cloning |
 | **Zonos 3 Mini** | Apache-2.0 | MLX / GPU | ❌ Mac | ✅ | ✅ **verified** (live audio, transcribed back) | Fastest (6–12× real time); 27 preset voices in 11 languages; cloning without a transcript; 44.1 kHz |
+| **Caramel-2** | Apache-2.0 (credit Cloudy) | MLX / GPU | ❌ Mac | — | ✅ **verified** (stage parity + live audio, transcribed back) | Sounds like a person: hesitations, stutters, laughs and breaths; 2 English voices, 6 tones, pause markers; 48 kHz |
 | **Supertonic 3** | ⚠️ OpenRAIL-M | ONNX Runtime | ✅ | — | ⛔ **removed in 4.0.0** (see below) | 31 languages on mobile, 11x real time |
 | **Drama 3** (opt-in) | ⛔ Fish Audio Community License | MLX / GPU, 36 GB Mac | ❌ | ✅ | ✅ **verified** (parity + live audio) | expressive scenes: inline cues, speaker turns |
 | **OmniVoice** (opt-in) | ⛔ CC BY-NC + Boson Higgs Audio 2 Community License | MLX / GPU, 16 GB Mac | ❌ | ✅ | ✅ **verified** (probe parity + live audio) | 600+ languages, designed voices, audiobooks |
@@ -101,6 +102,59 @@ let turbo = MLXEngine.chatterbox()                // mlx-community/chatterbox-tu
 Languages go in as BCP-47 tags (`en-GB`, `ja`) and reach Qwen3 as the names it wants;
 anything outside its ten is left to its own detection. mlx-audio's download and load chatter on
 stdout is silenced, so a CLI's JSON or piped WAV stays clean.
+
+## Caramel-2 — `CaramelTTS` (4.2.0)
+
+[Caramel-2](https://huggingface.co/naklecha/caramel-2) by [Cloudy](https://cloudy.so) (Apache-2.0;
+distilled from OpenBMB's VoxCPM2) is a 1.1 B-parameter English model built to sound like a person
+talking: it says "um," and "I... I think so" the way they are typed, and laughs and breathes where a
+line calls for it (there is no tag for either). `CaramelTTS` is a native port of its reference
+`caramel.py` to mlx-swift — **no Python and no ffmpeg** — and offers everything the model does:
+
+```swift
+import CaramelTTS
+
+let engine = CaramelEngine(modelDirectory: folder)   // config.json, tokenizer.json, model/vocoder/voices.safetensors
+try await engine.prepare()
+let (audio, report) = try await engine.synthesize(
+    "I did. <p:500> I, um... I still can't believe it.",
+    settings: CaramelSettings(voice: .male,            // .female (default) or .male
+                              tone: .happy,            // normal, thinking, happy, excited, serious, shout
+                              seed: 42,                // the same seed and text give the same audio
+                              takes: 4,                // made side by side, the cleanest kept; 1 is ~2× faster
+                              steps: 16,               // flow steps; 10 is faster
+                              schedule: .cosine125to180, // or .cosine130to185, .linear120to185, .flat125
+                              rate: 1.0))              // see below
+for try await piece in engine.chunks("Streaming starts at once.") { play(piece.samples) }  // 48 kHz, one take
+```
+
+- **Pauses** are `<p:200>`, `<p:500>` and `<p:900>` in the text: hints, not timers.
+- **Speed:** the model has none of its own. `rate` stretches the finished audio at the same pitch
+  (`SpokenAudio.timeStretched(rate:)`, Apple's time-pitch unit rendered offline; 0.25–4).
+- **Numbers** are written out as words first (`SpokenText`, between the pause markers): the
+  reference asks for it, and measured here, a line of digits — a phone number, a time, £12.50, a
+  code — came back garbled ("pound one to Freddy") and normalised came back right.
+  `normalizesText: false` turns it off.
+- **Long text** over 600 characters is cut at sentence ends and joined with 0.3 s of silence. A
+  490-character paragraph spoken whole scored the same as in pieces (1.1–2.2 % WER, two voices, two
+  seeds) and flows better, so ordinary paragraphs go whole.
+- **Takes:** the reference's own rule picks the cleanest (harmonic clarity, vocal fry, murmur in the
+  pauses, closeness to the voice, length, a clean stop), then masters it: 72 Hz high-pass, +1 dB at
+  2.7 kHz, −16 LUFS with the fleet's BS.1770 meter, a smoothed limiter at −1.35 dBFS. The reference's
+  optional Opus round trip through ffmpeg is left out.
+- **Not available:** cloning (the two voices are stored attention state, not embeddings) and other
+  languages.
+
+### Measured (M3 Max, 36 GB)
+
+- **Parity, stage by stage, against `caramel.py`:** token ids, prefill state, seeded noise, vocoder
+  (whole and streamed) and the choice among four takes are **exact**; the flow decoder is 0.3–0.9 %
+  off, which is exactly the reference's own distance between mlx 0.32.4 (this port's) and 0.32.5 (its
+  pin) — Python on both shows the same gaps. A take from the same noise has the same length.
+- **Accuracy:** every test line transcribed back word for word (two voices, five tones, pauses,
+  streamed); the paragraph above at 1.1 % (one word: "harbour" written "harbor").
+- **Speed, loaded:** one take ~0.85× its length (2.2 s of speech in 1.9 s), four takes 1.3–1.7×;
+  streamed, the first audio after **0.28 s**. Peak memory 4.6 GB with four takes. 2.39 GB download.
 
 ## Drama 3 — opt-in, restricted licence, 36 GB Macs (32 GB lite)
 
@@ -258,6 +312,7 @@ The Python MLX probe (bfloat16, uncontended) reached 2.95× at 32 steps and 5.55
 - ✅ **AppleEngine — real, in the core, tested live.** `AVSpeechSynthesizer`; no download, every device. **3.0.1 fixed dropped speech:** the buffer callback hands back an empty buffer at the end of *every* stretch it synthesises, not just the last, and the engine stopped at the first — a 144-word paragraph came back as 12.4 s of its 40.1 s. It now ends on the delegate's `didFinish`. Tested against `say` (same voice: 40.1 s and 40.1 s) and transcribed back at 0.7 % word error (was 67 %).
 - ✅ **KokoroTTS — verified end-to-end, and now reads correctly (3.1.0).** FluidAudio runs Kokoro's seven CoreML stages, but put every word through a small *neural* G2P instead of Kokoro's reference front end, [Misaki](https://github.com/hexgrad/misaki): it read "is" as "ice" and "this" as "thighs" every time and dropped all punctuation. `KokoroEngine` now reads through `MisakiG2P`, a port of Misaki 0.9.4's English lexicon lookup, stress rules, context words ("the" before a vowel, "to", "a") and -s/-ed/-ing endings, over the `us_gold`/`us_silver` (or `gb_…` for `b…` voices) lexicons FluidAudio already downloads; the neural model is kept for words the lexicon lacks, mostly names. On a voice bake-off's texts, transcribed back: word error 26.8 % → 9.3 % overall, prose 13–26 % → 0–2.4 %, the 144-word paragraph 9.7 % → 0.7 %; number items 1 → 9 of 11 with `SpokenText`. Its output matches Python Misaki's exactly on the bake-off narration (a unit test, when the lexicon is on disk), and Python Misaki's phonemes through the same model scored 0.9 %. Part-of-speech is guessed from the word before (Misaki uses spaCy), which only matters for the few words the lexicon spells by tag ("live", "read"). **Long text (3.0.1):** the model takes at most 510 phonemes a pass; the engine cuts text over 300 characters at sentence ends, then clause marks, then spaces, speaks each piece with a 0.25 s gap, and halves any piece that still overflows. `isDownloaded` answers from the files (FluidAudio's own lists), so a caller can run an installed Kokoro with the network off; `isReady` is only true after loading.
 - ✅ **PocketTTS — verified, sounds correct.** FluidAudio 0.15.2; the recommended CoreML/mobile engine (CC BY 4.0 weights, cloning). Runs the same pipeline as Kokoro and sounds right. All 21 English presets are listed (3.0.1; it used to offer one), each with its licence.
+- ✅ **Caramel-2 — verified (4.2.0).** A native mlx-swift port with every option the model has (above); `TextPieces` (sentence cutting) moved from Kokoro into the core so both use it.
 - ✅ **Zonos 3 Mini — verified (4.1.0).** Won the December 2026 bake-off against Qwen3, Chatterbox Turbo and VoxCPM2: the fastest by far (6–12× real time once loaded) and the only one to read every test line, numbers and money included, without a slip. A preset voice and a clone both transcribed back word for word. Reference clips are now resampled to each model's own rate (Zonos wants 44.1 kHz).
 - ✅ **MLXTTS (Qwen3-TTS 1.7B + Chatterbox Turbo) — verified end-to-end (4.0.0)** on mlx-audio-swift 0.2.1. Every path spoke a test line that Apple's recogniser transcribed back word for word: Qwen3 preset voice with a style (4.2 s of audio in 5.0 s once loaded), a designed voice (6.4 s in 7.8 s), a clone from a clip and its transcript, and Chatterbox Turbo cloning. It runs in a plain SwiftPM CLI: MLX's Metal library now ships as the `mlx-swift_Cmlx` resource bundle beside the binary.
 

@@ -28,6 +28,10 @@ let package = Package(
         // cloning. Opt-in: the engine refuses to start until its licence
         // version is named.
         .library(name: "OmniVoiceTTS", targets: ["OmniVoiceTTS"]),
+        // Caramel-2 (Cloudy; Apache-2.0) — MLX/GPU, two English voices that
+        // hesitate and laugh, six tones, pause markers, 48 kHz. A native port:
+        // no Python, no ffmpeg.
+        .library(name: "CaramelTTS", targets: ["CaramelTTS"]),
     ],
     dependencies: [
         .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.15.2"),
@@ -45,6 +49,8 @@ let package = Package(
         .package(url: "https://github.com/huggingface/swift-huggingface.git", .upToNextMajor(from: "1.0.1")),
         // The OmniVoice port prints to stdout while it loads, where speak writes WAV bytes.
         .package(url: "https://github.com/arraypress/swift-stdout-silencer.git", from: "0.1.0"),
+        // Caramel-2's mastering gains to −16 LUFS with the fleet's BS.1770 meter.
+        .package(url: "https://github.com/arraypress/swift-audio-mastering.git", from: "0.1.0"),
     ],
     targets: [
         .target(
@@ -95,6 +101,25 @@ let package = Package(
                 .product(name: "HuggingFace", package: "swift-huggingface"),
                 .product(name: "Tokenizers", package: "swift-transformers"),
                 .product(name: "StdoutSilencer", package: "swift-stdout-silencer"),
+            ]
+        ),
+        .target(
+            name: "CaramelTTS",
+            dependencies: [
+                "SpeechSynthesizer",
+                .product(name: "MLX", package: "mlx-swift"),
+                .product(name: "MLXNN", package: "mlx-swift"),
+                .product(name: "Tokenizers", package: "swift-transformers"),
+                .product(name: "Hub", package: "swift-transformers"),
+                .product(name: "AudioMastering", package: "swift-audio-mastering"),
+            ]
+        ),
+        .testTarget(
+            name: "CaramelTTSTests",
+            dependencies: [
+                "CaramelTTS", "SpeechSynthesizer",
+                .product(name: "MLX", package: "mlx-swift"),
+                .product(name: "MLXNN", package: "mlx-swift"),
             ]
         ),
         .testTarget(

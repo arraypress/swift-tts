@@ -1,5 +1,5 @@
 {
-  "originHash" : "301ea59631a88727c0e5f99f836b7171a84b6563c47561033ae3d41f2fd75967",
+  "originHash" : "58a1307b23199526af4fec4a419c89d4bc69d227a29cdc88b69c51a1aaec6afe",
   "pins" : [
     {
       "identity" : "eventsource",
@@ -56,6 +56,24 @@
       }
     },
     {
+      "identity" : "swift-audio-mastering",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/arraypress/swift-audio-mastering.git",
+      "state" : {
+        "revision" : "2e42169df3c729dc8191a6f3b6ac8a1986cf20d5",
+        "version" : "0.1.0"
+      }
+    },
+    {
+      "identity" : "swift-codec-kit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/arraypress/swift-codec-kit.git",
+      "state" : {
+        "revision" : "b4c090395538f4f6557eef9c3de08bcdb0db9a0e",
+        "version" : "0.1.0"
+      }
+    },
+    {
       "identity" : "swift-collections",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-collections.git",
@@ -89,6 +107,15 @@
       "state" : {
         "revision" : "cf4b7a9ede19e5475c211986c03fe0ac5a5b2abb",
         "version" : "3.3.0"
+      }
+    },
+    {
+      "identity" : "swift-media-kit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/arraypress/swift-media-kit.git",
+      "state" : {
+        "revision" : "1c99141dfabdf3dd3792a12334eac291408024e7",
+        "version" : "0.1.0"
       }
     },
     {
