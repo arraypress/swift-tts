@@ -186,7 +186,7 @@ models from a plain SwiftPM binary and always did. Test through the CLI.
 
 - Native port of naklecha/caramel-2's `caramel.py` (Apache-2.0; LICENSES/CARAMEL-2-*). The library only
   LOADS a folder (`CaramelEngine.files`); speak fetches it (pinned revision, CLIKit).
-- Parity probes: `CaramelParityTests` (CARAMEL_MODEL + CARAMEL_FIXTURES from a reference dump), live lines
+- Parity probes: `CaramelParityTests` (CARAMEL_MODEL + CARAMEL_FIXTURES from Scripts/caramel-reference-*.py), live lines
   (CARAMEL_OUT), `CaramelLongTextProbe` (CARAMEL_LONG_OUT). The 0.3–0.9 % flow gap is mlx 0.32.4 vs 0.32.5 —
   proven with Python on both; do not chase it. `mx.compile` changed nothing numerically (kept for speed).
 - Voices are stored KV prefixes (voices.safetensors), so no cloning. Tones are fixed bracketed prompts.
