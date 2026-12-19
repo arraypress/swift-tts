@@ -13,7 +13,7 @@
 //     the patch goes back through the patch encoder into both models, one
 //     position at a time into fixed-size caches; the stop head decides
 //     whether to go on.
-//  3. Several takes run side by side from consecutive seeds; once half have
+//  3. Several takes run side by side, each from its own seed; once half have
 //     stopped, the rest get 35 % more than their median length. The vocoder
 //     turns each into audio and the cleanest is kept and mastered.
 //
@@ -214,7 +214,7 @@ final class CaramelPipeline: @unchecked Sendable {
         let (patch, width) = (configuration.patchSize, configuration.featDim)
         var condition = MLXArray.zeros([b, patch, width], dtype: .bfloat16)
         let noise = injected ?? concatenated((0 ..< b).map { k in
-            MLXRandom.seed(settings.seed &+ UInt64(k))
+            MLXRandom.seed(TakeSeeds.seed(settings.seed, take: k))
             return MLXRandom.normal([prefix.cap, 1, patch, width], dtype: .bfloat16)
         }, axis: 1)
         let schedule = schedule(settings.steps, settings.schedule)
@@ -265,27 +265,32 @@ final class CaramelPipeline: @unchecked Sendable {
 
     // MARK: - Whole lines
 
-    /// Spoken text, piece by piece: every take decoded, the cleanest kept and
-    /// mastered, pieces joined with a short silence.
+    /// Spoken text, part by part: every take decoded, the cleanest kept and
+    /// mastered, parts joined with the silence written between them (the
+    /// model's own near-silence at each join trimmed first).
     func speak(_ text: String, settings: CaramelSettings, noise: MLXArray? = nil,
                isCancelled: () -> Bool = { false }) throws -> (SpokenAudio, CaramelReport) {
-        let pieces = CaramelText.pieces(text, normalizes: settings.normalizesText)
-        guard !pieces.isEmpty else { throw CaramelError.invalidText("there is no text") }
+        let parts = CaramelText.parts(text, normalizes: settings.normalizesText)
+        guard parts.contains(where: { !$0.text.isEmpty }) else { throw CaramelError.invalidText("there is no text") }
         var piece = settings
         piece.normalizesText = false
         var samples: [Float] = []
         var chosen: [Int] = []
         var (stopped, patches) = (true, 0)
-        for line in pieces {
-            let (audio, take, didStop, count) = try speakPiece(line, settings: piece, noise: noise, isCancelled: isCancelled)
-            if !samples.isEmpty { samples += [Float](repeating: 0, count: Int(CaramelText.pieceGap * audio.sampleRate)) }
-            samples += audio.samples
-            chosen.append(take)
-            stopped = stopped && didStop
-            patches += count
+        for (index, part) in parts.enumerated() {
+            if !part.text.isEmpty {
+                let (audio, take, didStop, count) = try speakPiece(part.text, settings: piece, noise: noise,
+                                                                   isCancelled: isCancelled)
+                samples += EdgeSilence.trimmed(audio.samples, rate: audio.sampleRate, leading: index > 0,
+                                               trailing: part.silenceAfter > 0)
+                chosen.append(take)
+                stopped = stopped && didStop
+                patches += count
+            }
+            samples += [Float](repeating: 0, count: Int(part.silenceAfter * sampleRate))
         }
         return (SpokenAudio(samples: samples, sampleRate: sampleRate),
-                CaramelReport(takes: settings.takes, pieces: pieces.count, chosenTakes: chosen, stopped: stopped,
+                CaramelReport(takes: settings.takes, pieces: chosen.count, chosenTakes: chosen, stopped: stopped,
                               patches: patches))
     }
 
@@ -310,34 +315,37 @@ final class CaramelPipeline: @unchecked Sendable {
         return (audio, best, takes[best].stopped, takes[best].patches.dim(1) / configuration.patchSize)
     }
 
-    /// One take per piece, decoded every two patches (320 ms) as it is
-    /// generated. Unmastered — mastering needs the whole piece — and at the
-    /// model's own speed.
+    /// One take per part, decoded every two patches (320 ms) as it is
+    /// generated, with the written silence between parts. Unmastered —
+    /// mastering needs the whole part — untrimmed, and at the model's own speed.
     func stream(_ text: String, settings: CaramelSettings, isCancelled: () -> Bool,
                 emit: ([Float]) throws -> Void) throws -> CaramelReport {
-        let pieces = CaramelText.pieces(text, normalizes: settings.normalizesText)
-        guard !pieces.isEmpty else { throw CaramelError.invalidText("there is no text") }
+        let parts = CaramelText.parts(text, normalizes: settings.normalizesText)
+        guard parts.contains(where: { !$0.text.isEmpty }) else { throw CaramelError.invalidText("there is no text") }
         var single = settings
         single.takes = 1
         single.normalizesText = false
-        var (stopped, patches) = (true, 0)
-        for (index, line) in pieces.enumerated() {
-            if index > 0 { try emit([Float](repeating: 0, count: Int(CaramelText.pieceGap * sampleRate))) }
-            let state = VocoderState()
-            var pending: [MLXArray] = []
-            let takes = try generate(line, settings: single, isCancelled: isCancelled) { patch in
-                pending.append(patch)
-                if pending.count == 2 {
-                    try emit(vocoder.decode(concatenated(pending, axis: 1), state: state))
-                    pending.removeAll()
+        var (stopped, patches, spoken) = (true, 0, 0)
+        for part in parts {
+            if !part.text.isEmpty {
+                spoken += 1
+                let state = VocoderState()
+                var pending: [MLXArray] = []
+                let takes = try generate(part.text, settings: single, isCancelled: isCancelled) { patch in
+                    pending.append(patch)
+                    if pending.count == 2 {
+                        try emit(vocoder.decode(concatenated(pending, axis: 1), state: state))
+                        pending.removeAll()
+                    }
                 }
+                if !pending.isEmpty { try emit(vocoder.decode(concatenated(pending, axis: 1), state: state)) }
+                stopped = stopped && takes[0].stopped
+                patches += takes[0].patches.dim(1) / configuration.patchSize
+                Memory.clearCache()
             }
-            if !pending.isEmpty { try emit(vocoder.decode(concatenated(pending, axis: 1), state: state)) }
-            stopped = stopped && takes[0].stopped
-            patches += takes[0].patches.dim(1) / configuration.patchSize
-            Memory.clearCache()
+            if part.silenceAfter > 0 { try emit([Float](repeating: 0, count: Int(part.silenceAfter * sampleRate))) }
         }
-        return CaramelReport(takes: 1, pieces: pieces.count, chosenTakes: [Int](repeating: 0, count: pieces.count),
+        return CaramelReport(takes: 1, pieces: spoken, chosenTakes: [Int](repeating: 0, count: spoken),
                              stopped: stopped, patches: patches)
     }
 }

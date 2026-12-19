@@ -18,7 +18,7 @@ All but the two opt-in ones are commercial-safe (Apple's system voices, or Apach
 | **Chatterbox Turbo** | MIT | MLX / GPU | ❌ Mac | ✅ | ✅ **verified** (live audio, transcribed back) | English, expressive; clones only (no voice of its own) |
 | **Qwen3-TTS 1.7B** | Apache-2.0 | MLX / GPU | ❌ Mac | ✅ | ✅ **verified** (live audio, transcribed back) | 10 languages; 9 preset voices + style, voice design, cloning |
 | **Zonos 3 Mini** | Apache-2.0 | MLX / GPU | ❌ Mac | ✅ | ✅ **verified** (live audio, transcribed back) | Fastest (6–12× real time); 27 preset voices in 11 languages; cloning without a transcript; 44.1 kHz |
-| **Caramel-2** | Apache-2.0 (credit Cloudy) | MLX / GPU | ❌ Mac | — | ✅ **verified** (stage parity + live audio, transcribed back) | Sounds like a person: hesitations, stutters, laughs and breaths; 2 English voices, 6 tones, pause markers; 48 kHz |
+| **Caramel-2** | Apache-2.0 (credit Cloudy) | MLX / GPU | ❌ Mac | — | ✅ **verified** (stage parity + live audio, transcribed back) | Natural-sounding English: 2 voices, 6 tones, exact written pauses; hesitations read as typed; 48 kHz |
 | **Supertonic 3** | ⚠️ OpenRAIL-M | ONNX Runtime | ✅ | — | ⛔ **removed in 4.0.0** (see below) | 31 languages on mobile, 11x real time |
 | **Drama 3** (opt-in) | ⛔ Fish Audio Community License | MLX / GPU, 36 GB Mac | ❌ | ✅ | ✅ **verified** (parity + live audio) | expressive scenes: inline cues, speaker turns |
 | **OmniVoice** (opt-in) | ⛔ CC BY-NC + Boson Higgs Audio 2 Community License | MLX / GPU, 16 GB Mac | ❌ | ✅ | ✅ **verified** (probe parity + live audio) | 600+ languages, designed voices, audiobooks |
@@ -103,7 +103,7 @@ Languages go in as BCP-47 tags (`en-GB`, `ja`) and reach Qwen3 as the names it w
 anything outside its ten is left to its own detection. mlx-audio's download and load chatter on
 stdout is silenced, so a CLI's JSON or piped WAV stays clean.
 
-## Caramel-2 — `CaramelTTS` (4.2.0)
+## Caramel-2 — `CaramelTTS` (4.2.0; exact pauses and distinct seeds 4.3.0)
 
 [Caramel-2](https://huggingface.co/naklecha/caramel-2) by [Cloudy](https://cloudy.so) (Apache-2.0;
 distilled from OpenBMB's VoxCPM2) is a 1.1 B-parameter English model built to sound like a person
@@ -128,7 +128,17 @@ let (audio, report) = try await engine.synthesize(
 for try await piece in engine.chunks("Streaming starts at once.") { play(piece.samples) }  // 48 kHz, one take
 ```
 
-- **Pauses** are `<p:200>`, `<p:500>` and `<p:900>` in the text: hints, not timers.
+- **Pauses** are `<p:200>`, `<p:500>` and `<p:900>` in the text, and since 4.3.0 they are that much
+  silence. The model treats its pause tokens as faint hints — the reference's own gaps for
+  200/500/900 came out 330, 220 and 450 ms, and its README counts 23 of 145 within 0.1 s — so the line
+  is cut at each marker, each part spoken on its own, the model's near-silence at the join trimmed
+  (below −55 dB; its silence measures −60 to −80, breaths −43 to −50) and the written silence put in.
+  Measured on five lines × three seeds: gaps 310 ms for a 200 and 950 for a 900; word error 0.7 %
+  against 2.0 % with the markers left to the model. A word or two alone between markers ("Medium
+  pause.") can come out mumbled: the model wants a sentence.
+- **Seeds:** the reference seeds take k with seed + k, so with four takes seeds 1, 2 and 3 shared
+  most of their takes and often gave byte-identical audio. Since 4.3.0 the first take keeps the seed
+  (one take still matches the reference) and the others get seeds of their own (`TakeSeeds`).
 - **Speed:** the model has none of its own. `rate` stretches the finished audio at the same pitch
   (`SpokenAudio.timeStretched(rate:)`, Apple's time-pitch unit rendered offline; 0.25–4).
 - **Numbers** are written out as words first (`SpokenText`, between the pause markers): the
@@ -142,6 +152,11 @@ for try await piece in engine.chunks("Streaming starts at once.") { play(piece.s
   pauses, closeness to the voice, length, a clean stop), then masters it: 72 Hz high-pass, +1 dB at
   2.7 kHz, −16 LUFS with the fleet's BS.1770 meter, a smoothed limiter at −1.35 dBFS. The reference's
   optional Opus round trip through ffmpeg is left out.
+- **Listened to, 2026-12-19:** laughs, breaths and acted stutters are much rarer than the model card
+  suggests. A funny line, "heh" and "(laughs)" gave no laugh; only a written "hahaha" or "ha ha" gave
+  anything laugh-like. Stutters and "um"s are read as the words typed. Side by side with the
+  reference on eight lines (same seeds), length, pitch movement and loudness match pair by pair, so
+  this is the model, not the port.
 - **Not available:** cloning (the two voices are stored attention state, not embeddings) and other
   languages.
 

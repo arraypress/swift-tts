@@ -52,11 +52,40 @@ struct CaramelSupportTests {
 
     @Test func longTextIsCutAtSentences() {
         let long = String(repeating: "This is one sentence of a longer reply. ", count: 30)
-        let pieces = CaramelText.pieces(long, normalizes: false)
-        #expect(pieces.count > 1 && pieces.allSatisfy { $0.count <= CaramelText.pieceCharacters })
-        #expect(pieces.allSatisfy { $0.hasSuffix(".") })
-        let short = CaramelText.pieces("Short. <p:500> Line.", normalizes: true)
-        #expect(short == ["Short. <p:500> Line."])
+        #expect(CaramelText.parts(long, normalizes: false).allSatisfy { $0.text.hasSuffix(".") })
+        let parts = CaramelText.parts(long, normalizes: false)
+        #expect(parts.count > 1 && parts.allSatisfy { $0.text.count <= CaramelText.pieceCharacters })
+        #expect(parts.dropLast().allSatisfy { $0.silenceAfter == CaramelText.pieceGap } && parts.last?.silenceAfter == 0)
+    }
+
+    @Test func pausesBecomeSilence() {
+        #expect(CaramelText.parts("Short. <p:200> Medium. <p:500> Long. <p:900> Done.", normalizes: false) == [
+            CaramelPart(text: "Short.", silenceAfter: 0.2), CaramelPart(text: "Medium.", silenceAfter: 0.5),
+            CaramelPart(text: "Long.", silenceAfter: 0.9), CaramelPart(text: "Done.", silenceAfter: 0),
+        ])
+        // A pause first is silence alone; pauses in a row add up.
+        #expect(CaramelText.parts("<p:500> Hi <p:200><p:500>", normalizes: false) == [
+            CaramelPart(text: "", silenceAfter: 0.5), CaramelPart(text: "Hi", silenceAfter: 0.7),
+        ])
+        #expect(CaramelText.parts("I paid $12.50 <p:500> on 3 May.", normalizes: true).map(\.text).allSatisfy {
+            !$0.contains("<p:") && !$0.contains("$")
+        })
+    }
+
+    @Test func neighbouringSeedsShareNoTakes() {
+        #expect(TakeSeeds.seed(697, take: 0) == 697)
+        let takes = (1 ... 3 as ClosedRange<UInt64>).map { seed in Set((0 ..< 4).map { TakeSeeds.seed(seed, take: $0) }) }
+        #expect(takes[0].count == 4 && takes[0].isDisjoint(with: takes[1]) && takes[1].isDisjoint(with: takes[2]))
+    }
+
+    @Test func edgeSilenceIsTrimmedNotBreaths() {
+        let rate = 48_000.0
+        let quiet = [Float](repeating: 0.0005, count: 24_000)              // −66 dB, the model's silence
+        let breath = (0 ..< 4_800).map { Float(sin(Double($0) * 0.3)) * 0.008 } // about −45 dB
+        let voice = (0 ..< 9_600).map { Float(sin(Double($0) * 0.05)) * 0.3 }
+        let trimmed = EdgeSilence.trimmed(quiet + breath + voice + quiet, rate: rate, leading: true, trailing: true)
+        #expect(trimmed.count == breath.count + voice.count + 2 * Int(EdgeSilence.margin * rate))
+        #expect(EdgeSilence.trimmed(quiet + voice, rate: rate, leading: false, trailing: true).count == quiet.count + voice.count)
     }
 
     @Test func voicesByShortName() {

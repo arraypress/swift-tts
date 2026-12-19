@@ -29,15 +29,39 @@ enum CaramelText {
     /// Silence between pieces, in seconds.
     static let pieceGap = 0.3
 
-    /// The text the model will be given, in pieces: numbers as words first
-    /// when asked, then cut at sentence ends.
-    static func pieces(_ text: String, normalizes: Bool) -> [String] {
-        TextPieces.pieces(normalizes ? normalize(text) : text, limit: pieceCharacters)
+    /// The line as the parts the model speaks on its own, with the silence
+    /// after each: numbers as words first when asked, then cut at every pause
+    /// marker, and a long stretch cut again at sentence ends (``pieceGap``
+    /// between those).
+    ///
+    /// The markers are not given to the model. Measured: it treats them as
+    /// faint hints — the reference's own gaps for 200/500/900 came out 330,
+    /// 220 and 450 ms, and its README counts 23 of 145 within 0.1 s — so a
+    /// written pause is made here as that much silence.
+    static func parts(_ text: String, normalizes: Bool) -> [CaramelPart] {
+        var parts: [CaramelPart] = []
+        for piece in pieces(normalizes ? normalize(text) : collapse(text)) {
+            if let seconds = pauseSeconds[piece] {
+                if parts.isEmpty { parts.append(CaramelPart(text: "", silenceAfter: 0)) }
+                parts[parts.count - 1].silenceAfter += seconds
+                continue
+            }
+            let said = collapse(piece)
+            guard !said.isEmpty else { continue }
+            let cut = TextPieces.pieces(said, limit: pieceCharacters)
+            for (index, line) in cut.enumerated() {
+                parts.append(CaramelPart(text: line, silenceAfter: index < cut.count - 1 ? pieceGap : 0))
+            }
+        }
+        return parts
     }
     static let audioStartID = 101
 
     /// The pause markers and their ids.
     static let pauses: [String: Int] = ["<p:200>": 73_442, "<p:500>": 73_443, "<p:900>": 73_444]
+
+    /// The pause markers' lengths, in seconds.
+    static let pauseSeconds: [String: Double] = ["<p:200>": 0.2, "<p:500>": 0.5, "<p:900>": 0.9]
 
     /// The text the model reads: the tone's description in brackets, then the line.
     static func prompt(_ text: String, tone: CaramelTone) -> String {

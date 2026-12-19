@@ -194,6 +194,9 @@ models from a plain SwiftPM binary and always did. Test through the CLI.
   swift-audio-mastering's meter (1.0 % off pyloudnorm, a gain difference).
 - Speed has no model control: `SpokenAudio.timeStretched(rate:)` (core) stretches afterwards.
 - `TextPieces` (core) is the sentence cutter Kokoro and Caramel share.
+- 4.3.0: pause markers are made as exact silence (`CaramelText.parts` cuts at them, `EdgeSilence` trims
+  the model's own, −55 dB measured) — the model ignores its pause tokens. Take k>0 seeds are mixed
+  (`TakeSeeds`): the reference's seed+k made neighbouring seeds share takes. Take 0 = seed keeps parity.
 
 ## Gotchas
 - **Both FluidAudio and mlx-audio-swift export their own `TTSError`.** Engines must `typealias TTSError = SpeechSynthesizer.TTSError` or the ambiguity breaks the build.
